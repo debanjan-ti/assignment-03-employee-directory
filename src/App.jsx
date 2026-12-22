@@ -70,7 +70,18 @@ function App() {
       );
       showNotice(`Updated ${employeeData.name} (${employeeData.employeeId}).`);
     } else {
-      setEmployees((prev) => [employeeData, ...prev]);
+      setEmployees((prev) => {
+        if (
+          prev.some(
+            (emp) =>
+              emp.employeeId.toLowerCase() ===
+              employeeData.employeeId.toLowerCase()
+          )
+        ) {
+          return prev;
+        }
+        return [employeeData, ...prev];
+      });
       showNotice(`Added ${employeeData.name} (${employeeData.employeeId}).`);
     }
     handleCloseForm();
@@ -102,19 +113,21 @@ function App() {
       />
 
       <main className="container main-content">
-        {notice && (
-          <div className="status-banner" role="status">
-            <span>{notice}</span>
-            <button
-              type="button"
-              className="banner-dismiss"
-              aria-label="Dismiss notification"
-              onClick={() => setNotice('')}
-            >
-              &times;
-            </button>
-          </div>
-        )}
+        <div role="status" aria-live="polite">
+          {notice && (
+            <div className="status-banner">
+              <span>{notice}</span>
+              <button
+                type="button"
+                className="banner-dismiss"
+                aria-label="Dismiss notification"
+                onClick={() => setNotice('')}
+              >
+                &times;
+              </button>
+            </div>
+          )}
+        </div>
 
         <Toolbar
           searchQuery={searchQuery}

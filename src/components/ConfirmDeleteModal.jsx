@@ -1,15 +1,35 @@
+import { useRef } from 'react';
+import { useDialogAccessibility } from '../hooks/useDialogAccessibility.js';
+
 function ConfirmDeleteModal({ employee, onConfirm, onCancel }) {
+  const panelRef = useRef(null);
+  const cancelBtnRef = useRef(null);
+  const startedOnBackdropRef = useRef(false);
+
+  useDialogAccessibility({
+    panelRef,
+    onClose: onCancel,
+    initialFocusRef: cancelBtnRef,
+  });
+
   return (
     <div
       className="modal-backdrop"
-      role="dialog"
+      role="alertdialog"
       aria-modal="true"
       aria-labelledby="delete-modal-title"
+      aria-describedby="delete-modal-desc"
+      onMouseDown={(event) => {
+        startedOnBackdropRef.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onCancel();
+        if (startedOnBackdropRef.current && event.target === event.currentTarget) {
+          onCancel();
+        }
+        startedOnBackdropRef.current = false;
       }}
     >
-      <div className="modal-panel modal-panel-sm">
+      <div ref={panelRef} className="modal-panel modal-panel-sm">
         <div className="modal-header">
           <h2 id="delete-modal-title">Delete Employee Record</h2>
           <button
@@ -22,7 +42,7 @@ function ConfirmDeleteModal({ employee, onConfirm, onCancel }) {
           </button>
         </div>
 
-        <div className="modal-body-text">
+        <div id="delete-modal-desc" className="modal-body-text">
           <p>
             Are you sure you want to remove <strong>{employee.name}</strong> (
             <span className="mono">{employee.employeeId}</span>) from the
@@ -34,7 +54,12 @@ function ConfirmDeleteModal({ employee, onConfirm, onCancel }) {
         </div>
 
         <div className="modal-footer">
-          <button type="button" className="btn btn-secondary" onClick={onCancel}>
+          <button
+            ref={cancelBtnRef}
+            type="button"
+            className="btn btn-secondary"
+            onClick={onCancel}
+          >
             Cancel
           </button>
           <button type="button" className="btn btn-danger" onClick={onConfirm}>

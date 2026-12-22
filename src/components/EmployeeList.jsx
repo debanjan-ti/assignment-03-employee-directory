@@ -98,6 +98,7 @@ function EmployeeList({
               <button
                 type="button"
                 className="btn btn-sm btn-secondary"
+                aria-label={`Edit ${employee.name}`}
                 onClick={() => onEdit(employee)}
               >
                 Edit
@@ -105,6 +106,7 @@ function EmployeeList({
               <button
                 type="button"
                 className="btn btn-sm btn-danger-outline"
+                aria-label={`Delete ${employee.name}`}
                 onClick={() => onDelete(employee)}
               >
                 Delete
@@ -117,18 +119,23 @@ function EmployeeList({
   }
 
   return (
-    <div className="table-wrapper">
-      <table className="emp-table">
+    <div
+      className="table-wrapper"
+      role="region"
+      aria-label="Employee table"
+      tabIndex={0}
+    >
+      <table className="emp-table" aria-label="Employees">
         <thead>
           <tr>
-            <th>Employee</th>
-            <th>ID</th>
-            <th>Department</th>
-            <th>Gender</th>
-            <th>Phone</th>
-            <th>Local Address</th>
-            <th>Permanent Address</th>
-            <th className="col-actions">Actions</th>
+            <th scope="col">Employee</th>
+            <th scope="col">ID</th>
+            <th scope="col">Department</th>
+            <th scope="col">Gender</th>
+            <th scope="col">Phone</th>
+            <th scope="col">Local Address</th>
+            <th scope="col">Permanent Address</th>
+            <th scope="col" className="col-actions">Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -157,6 +164,7 @@ function EmployeeList({
                   <button
                     type="button"
                     className="btn btn-sm btn-secondary"
+                    aria-label={`Edit ${employee.name}`}
                     onClick={() => onEdit(employee)}
                   >
                     Edit
@@ -164,6 +172,7 @@ function EmployeeList({
                   <button
                     type="button"
                     className="btn btn-sm btn-danger-outline"
+                    aria-label={`Delete ${employee.name}`}
                     onClick={() => onDelete(employee)}
                   >
                     Delete

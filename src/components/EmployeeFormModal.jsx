@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { useDialogAccessibility } from '../hooks/useDialogAccessibility.js';
 
 const EMPTY_FORM = {
   employeeId: '',
@@ -10,6 +11,15 @@ const EMPTY_FORM = {
   permanentAddress: '',
 };
 
+const PHONE_CHAR_REGEX = /^[+\d\s().-]+$/;
+
+function createRecordId() {
+  if (typeof crypto !== 'undefined' && crypto.randomUUID) {
+    return `emp-${crypto.randomUUID()}`;
+  }
+  return `emp-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
 function EmployeeFormModal({
   initialEmployee,
   existingEmployees,
@@ -19,6 +29,11 @@ function EmployeeFormModal({
   onClose,
 }) {
   const isEditing = Boolean(initialEmployee);
+  const panelRef = useRef(null);
+  const firstInputRef = useRef(null);
+  const startedOnBackdropRef = useRef(false);
+  const submittingRef = useRef(false);
+
   const [formData, setFormData] = useState(() =>
     initialEmployee
       ? {
@@ -32,13 +47,15 @@ function EmployeeFormModal({
         }
       : { ...EMPTY_FORM }
   );
-  const [sameAsLocal, setSameAsLocal] = useState(() =>
-    Boolean(
-      initialEmployee &&
-        initialEmployee.localAddress === initialEmployee.permanentAddress
-    )
-  );
+  // Default false when editing so updating localAddress doesn't silently overwrite permanentAddress
+  const [sameAsLocal, setSameAsLocal] = useState(false);
   const [errors, setErrors] = useState({});
+
+  useDialogAccessibility({
+    panelRef,
+    onClose,
+    initialFocusRef: firstInputRef,
+  });
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -50,9 +67,14 @@ function EmployeeFormModal({
       return next;
     });
 
-    if (errors[name]) {
-      setErrors((prev) => ({ ...prev, [name]: '' }));
-    }
+    setErrors((prev) => {
+      const next = { ...prev };
+      if (next[name]) next[name] = '';
+      if (name === 'localAddress' && sameAsLocal && next.permanentAddress) {
+        next.permanentAddress = '';
+      }
+      return next;
+    });
   };
 
   const handleSameToggle = (event) => {
@@ -63,9 +85,9 @@ function EmployeeFormModal({
         ...prev,
         permanentAddress: prev.localAddress,
       }));
-      if (errors.permanentAddress) {
-        setErrors((prev) => ({ ...prev, permanentAddress: '' }));
-      }
+      setErrors((prev) =>
+        prev.permanentAddress ? { ...prev, permanentAddress: '' } : prev
+      );
     }
   };
 
@@ -73,7 +95,8 @@ function EmployeeFormModal({
     const nextErrors = {};
     const trimmedId = formData.employeeId.trim();
     const trimmedName = formData.name.trim();
-    const digitsOnlyPhone = formData.phone.replace(/\D/g, '');
+    const trimmedPhone = formData.phone.trim();
+    const digitsOnlyPhone = trimmedPhone.replace(/\D/g, '');
 
     if (!trimmedId) {
       nextErrors.employeeId = 'Employee ID is required.';
@@ -92,10 +115,14 @@ function EmployeeFormModal({
       nextErrors.name = 'Full name is required.';
     }
 
-    if (!formData.phone.trim()) {
+    if (!trimmedPhone) {
       nextErrors.phone = 'Phone number is required.';
-    } else if (digitsOnlyPhone.length < 10) {
-      nextErrors.phone = 'Enter at least 10 digits.';
+    } else if (
+      !PHONE_CHAR_REGEX.test(trimmedPhone) ||
+      digitsOnlyPhone.length < 10 ||
+      digitsOnlyPhone.length > 15
+    ) {
+      nextErrors.phone = 'Enter a valid phone number (10–15 digits).';
     }
 
     if (!formData.localAddress.trim()) {
@@ -111,14 +138,21 @@ function EmployeeFormModal({
 
   const handleSubmit = (event) => {
     event.preventDefault();
+    if (submittingRef.current) return;
+
     const validationErrors = validate();
-    if (Object.keys(validationErrors).length > 0) {
+    const errorKeys = Object.keys(validationErrors);
+    if (errorKeys.length > 0) {
       setErrors(validationErrors);
+      const firstFieldName = errorKeys[0];
+      const fieldEl = panelRef.current?.querySelector(`[name="${firstFieldName}"]`);
+      fieldEl?.focus();
       return;
     }
 
+    submittingRef.current = true;
     onSave({
-      id: initialEmployee ? initialEmployee.id : `emp-${Date.now()}`,
+      id: initialEmployee ? initialEmployee.id : createRecordId(),
       employeeId: formData.employeeId.trim().toUpperCase(),
       name: formData.name.trim(),
       department: formData.department,
@@ -135,11 +169,17 @@ function EmployeeFormModal({
       role="dialog"
       aria-modal="true"
       aria-labelledby="employee-modal-title"
+      onMouseDown={(event) => {
+        startedOnBackdropRef.current = event.target === event.currentTarget;
+      }}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose();
+        if (startedOnBackdropRef.current && event.target === event.currentTarget) {
+          onClose();
+        }
+        startedOnBackdropRef.current = false;
       }}
     >
-      <div className="modal-panel">
+      <div ref={panelRef} className="modal-panel">
         <div className="modal-header">
           <div>
             <h2 id="employee-modal-title">
@@ -166,16 +206,22 @@ function EmployeeFormModal({
             <div className="form-field">
               <label htmlFor="emp-id">Employee ID *</label>
               <input
+                ref={firstInputRef}
                 id="emp-id"
                 name="employeeId"
                 type="text"
+                aria-required="true"
+                aria-invalid={Boolean(errors.employeeId)}
+                aria-describedby={errors.employeeId ? 'err-employeeId' : undefined}
                 placeholder="e.g. HS-108"
                 value={formData.employeeId}
                 onChange={handleChange}
                 className={errors.employeeId ? 'input-error' : ''}
               />
               {errors.employeeId && (
-                <span className="error-text">{errors.employeeId}</span>
+                <span id="err-employeeId" className="error-text" role="alert">
+                  {errors.employeeId}
+                </span>
               )}
             </div>
 
@@ -185,12 +231,19 @@ function EmployeeFormModal({
                 id="emp-name"
                 name="name"
                 type="text"
+                aria-required="true"
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={errors.name ? 'err-name' : undefined}
                 placeholder="Enter full name"
                 value={formData.name}
                 onChange={handleChange}
                 className={errors.name ? 'input-error' : ''}
               />
-              {errors.name && <span className="error-text">{errors.name}</span>}
+              {errors.name && (
+                <span id="err-name" className="error-text" role="alert">
+                  {errors.name}
+                </span>
+              )}
             </div>
 
             <div className="form-field">
@@ -231,13 +284,18 @@ function EmployeeFormModal({
                 id="emp-phone"
                 name="phone"
                 type="tel"
+                aria-required="true"
+                aria-invalid={Boolean(errors.phone)}
+                aria-describedby={errors.phone ? 'err-phone' : undefined}
                 placeholder="e.g. 9830012345"
                 value={formData.phone}
                 onChange={handleChange}
                 className={errors.phone ? 'input-error' : ''}
               />
               {errors.phone && (
-                <span className="error-text">{errors.phone}</span>
+                <span id="err-phone" className="error-text" role="alert">
+                  {errors.phone}
+                </span>
               )}
             </div>
 
@@ -247,13 +305,18 @@ function EmployeeFormModal({
                 id="emp-local"
                 name="localAddress"
                 rows="2"
+                aria-required="true"
+                aria-invalid={Boolean(errors.localAddress)}
+                aria-describedby={errors.localAddress ? 'err-localAddress' : undefined}
                 placeholder="Current residential address"
                 value={formData.localAddress}
                 onChange={handleChange}
                 className={errors.localAddress ? 'input-error' : ''}
               />
               {errors.localAddress && (
-                <span className="error-text">{errors.localAddress}</span>
+                <span id="err-localAddress" className="error-text" role="alert">
+                  {errors.localAddress}
+                </span>
               )}
             </div>
 
@@ -273,6 +336,11 @@ function EmployeeFormModal({
                 id="emp-permanent"
                 name="permanentAddress"
                 rows="2"
+                aria-required="true"
+                aria-invalid={Boolean(errors.permanentAddress)}
+                aria-describedby={
+                  errors.permanentAddress ? 'err-permanentAddress' : undefined
+                }
                 placeholder="Permanent home address"
                 value={formData.permanentAddress}
                 onChange={handleChange}
@@ -280,7 +348,13 @@ function EmployeeFormModal({
                 className={errors.permanentAddress ? 'input-error' : ''}
               />
               {errors.permanentAddress && (
-                <span className="error-text">{errors.permanentAddress}</span>
+                <span
+                  id="err-permanentAddress"
+                  className="error-text"
+                  role="alert"
+                >
+                  {errors.permanentAddress}
+                </span>
               )}
             </div>
           </div>
